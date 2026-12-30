@@ -44,8 +44,10 @@ a Dica), as suas não entram nessa conta.
 
 No **multijogador**, clique em Resolver já na tela de espera da sala. Em sala privada funciona com qualquer nick: avise os
 amigos. Em sala pública, só com um nick que tenha "bot" (ex.: `Steve_bot`), para os outros saberem. "Trapaça" é um
-dos motivos de denúncia do jogo, e o site pode suspender quem for denunciado. Lá a raridade é calculada no servidor: o bot
-acerta a pergunta, mas não garante a resposta mais rara.
+dos motivos de denúncia do jogo, e o site pode suspender quem for denunciado. Lá quem dá os
+pontos é o servidor, e o bot prevê com a contagem do último dia em que cada pergunta caiu no desafio do dia (nas
+partidas de teste, errou por no máximo 2 pontos). Na primeira vez ele baixa cerca de um mês dessas contagens e guarda no
+navegador; depois, só os dias novos.
 
 ## Testes
 
