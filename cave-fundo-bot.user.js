@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bot do Cave Fundo
 // @namespace    projeto-mine
-// @version      1.0.0
+// @version      1.1.0
 // @description  Responde o Cave Fundo (MinePuzzle) com a resposta que cava mais blocos: um jogador e multijogador
 // @match        https://minepuzzle.net/pt/cave-fundo/*
 // @match        https://minepuzzle.net/en/dig-deep/*
@@ -135,6 +135,43 @@
     } catch (e) { return empty; } // sem rede: fica só a estimativa de fama, como no jogo
   }
 
+  // No multijogador qualquer pergunta pode cair, e os pontos do servidor batem com a contagem do último dia em que ela
+  // saiu no desafio do dia. Dia passado não muda mais: cada um é pedido uma vez só e fica guardado neste navegador.
+  const HISTORY_KEY = 'caveBot.history', MAX_DAYS = 40;
+  let historyPromise = null;
+  const loadHistory = () => (historyPromise = historyPromise || fetchHistory());
+  async function fetchHistory() {
+    let history = { until: 0, prompts: {} }; // until: último dia já lido; prompts: { pergunta: { day, n, c } }
+    try { history = JSON.parse(localStorage.getItem(HISTORY_KEY)) || history; } catch (e) { /* começa do zero */ }
+    const yesterday = MC.dayIndex() - 1;
+    const missing = new Set(window.CAVA_PROMPTS.map((p) => p.id));
+    let complete = true;
+    for (let day = yesterday; day > history.until && day > yesterday - MAX_DAYS && missing.size; day -= 5) {
+      const batch = [0, 1, 2, 3, 4].map((i) => day - i).filter((d) => d > history.until);
+      await Promise.all(batch.map(async (d) => {
+        try {
+          const res = await fetch(MC.base + 'api/cava?d=' + MC.keyOfDay(d));
+          const { n, c } = await res.json();
+          for (const id of Object.keys(n)) {
+            if (n[id] < MIN_REAL) continue;
+            missing.delete(id);
+            if (!history.prompts[id] || history.prompts[id].day < d) history.prompts[id] = { day: d, n: n[id], c: c[id] || {} };
+          }
+        } catch (e) { complete = false; } // tenta de novo na próxima visita
+      }));
+    }
+    if (complete) history.until = yesterday;
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e) { /* sem espaço: vale só agora */ }
+    return history.prompts;
+  }
+
+  // { n: quantos responderam, c: { resposta: quantos } } da pergunta, no modo em que se está jogando.
+  async function countsOf(promptId) {
+    if (inMultiplayer()) return (await loadHistory())[promptId] || {};
+    const counts = await loadCounts();
+    return { n: counts.n[promptId], c: counts.c[promptId] };
+  }
+
   // Pergunta na tela e as respostas em ordem: { kind, answers: [{ id, pts }] }.
   async function solveQuestion() {
     const text = $('#qText').textContent;
@@ -143,8 +180,8 @@
     const { kind } = prompt;
     const ids = prompt.ok(data).map((id) => (kind === 'item' ? canonicalItem(id, (x) => !!MC.byId[x]) : id));
     ids.sort(() => Math.random() - 0.5); // empate de raridade: varia a resposta de uma partida pra outra
-    const counts = await loadCounts();
-    const ranked = rankAnswers([...new Set(ids)], (id) => fameOf(kind, id), counts.n[prompt.id], counts.c[prompt.id]);
+    const { n, c } = await countsOf(prompt.id);
+    const ranked = rankAnswers([...new Set(ids)], (id) => fameOf(kind, id), n, c);
     return { kind, answers: ranked.filter(({ id }) => canType(kind, id)) };
   }
 
@@ -190,8 +227,8 @@
     return false;
   }
 
-  // No multijogador a raridade é calculada pelo servidor com dados que não chegam aqui: a ordem é só uma estimativa.
-  const describe = (kind, { id, pts }) => nameOf(kind, id) + (inMultiplayer() ? '' : ` (+${pts})`);
+  // No multijogador quem dá os pontos é o servidor: aqui é uma previsão.
+  const describe = (kind, { id, pts }) => `${nameOf(kind, id)} (${inMultiplayer() ? '~' : ''}+${pts})`;
 
   async function answerQuestion() {
     const { kind, answers } = await solveQuestion();
@@ -315,6 +352,7 @@
     const update = () => {
       panel.hidden = inMultiplayer() && !inRoom(); // menus do multijogador
       part('other').hidden = inMultiplayer(); // abrir outra data sairia da sala
+      if (inRoom()) loadHistory(); // já na espera, pra estar pronto na primeira pergunta
     };
     update();
     setInterval(update, 300);

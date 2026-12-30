@@ -26,8 +26,8 @@ async function inject(page) {
 async function open(browser, date, { counts = { n: {}, c: {} }, menu = false, socket } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: 'block' });
   await context.route((u) => u.hostname !== 'minepuzzle.net' || u.pathname.startsWith('/api/'), (route) => {
-    const { pathname } = new URL(route.request().url());
-    if (pathname === '/api/cava') return route.fulfill({ json: counts });
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (pathname === '/api/cava') return route.fulfill({ json: typeof counts === 'function' ? counts(searchParams.get('d')) : counts });
     if (pathname === '/api/multi/info' && menu) return route.fulfill({ json: { aberto: true, on: 0 } });
     return route.abort();
   });
@@ -144,6 +144,17 @@ async function menu(browser) {
 // Uma rodada do multijogador contra um servidor de mentira (mensagens no formato do servidor real).
 async function room(browser, { aberta, nick, plays }) {
   const answers = [];
+  // três dias atrás todos os mobs que voam foram citados, menos o papagaio: é ele que tem que sair (pela fama não sairia).
+  // Um dia mais velho diz o contrário e não pode valer.
+  const flying = ['allay', 'bat', 'bee', 'blaze', 'ghast', 'phantom', 'vex', 'ender_dragon', 'wither'];
+  const asked = [];
+  const day = (n) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
+  const counts = (d) => {
+    asked.push(d);
+    if (d === day(3)) return { n: { m_voa: 450 }, c: { m_voa: Object.fromEntries(flying.map((id) => [id, 50])) } };
+    if (d === day(9)) return { n: { m_voa: 900 }, c: { m_voa: { parrot: 900 } } };
+    return { n: {}, c: {} };
+  };
   const socket = (ws) => {
     const js = [{ id: 'eu', nick }, { id: 'outro', nick: 'Alex' }].map((j) => ({ ...j, visit: true, skin: null, slim: false, fundo: 0, ok: false, on: true, saiu: false, cargos: [] }));
     const state = (more) => ws.send(JSON.stringify({ t: 'sala', cod: 'ABCD', pub: false, aberta, modo: 'juntos', fase: 'espera', rodada: 0,
@@ -160,7 +171,7 @@ async function room(browser, { aberta, nick, plays }) {
       }
     });
   };
-  const { context, page } = await open(browser, new Date(), { menu: true, socket });
+  const { context, page } = await open(browser, new Date(), { menu: true, socket, counts });
   try {
     await page.waitForSelector('#mMenu:not([hidden])');
     await page.locator('#mMenu button.grande').nth(1).click();
@@ -173,8 +184,7 @@ async function room(browser, { aberta, nick, plays }) {
     await page.waitForTimeout(plays ? 0 : 1500);
     if (plays) await idle(page);
     const end = await status(page);
-    const flies = await page.evaluate((id) => !id || window.MOBDLE[id][2].includes('V'), answers[0]);
-    const ok = plays ? answers.length === 1 && flies && end === 'Partida encerrada.' : answers.length === 0 && end.startsWith('Sala pública');
+    const ok = plays ? answers.join() === 'parrot' && new Set(asked).size === asked.length && end === 'Partida encerrada.' : answers.length === 0 && end.startsWith('Sala pública');
     return report(ok, `Sala ${aberta ? 'pública' : 'privada'} com nick ${nick}: ${end} ${answers.join()}`);
   } finally { await context.close(); }
 }
