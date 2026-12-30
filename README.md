@@ -1,4 +1,4 @@
-# projeto-mine
+# MinePuzzle bot
 
 Bot para a [Colmeia de Crafting](https://minepuzzle.net/pt/colmeia-de-crafting/) do MinePuzzle. Ele lê os 7 itens
 da colmeia, descobre todas as receitas possíveis e monta cada uma na mesa, clicando como um jogador.
