@@ -20,10 +20,14 @@ async function open(browser, date) {
   const page = await context.newPage();
   await page.clock.setFixedTime(date);
   await page.goto(URL_PT);
+  await inject(page);
+  return { context, page };
+}
+
+async function inject(page) {
   await page.addScriptTag({ path: BOT });
   await page.waitForSelector('#colmeiaBot');
   await page.evaluate(() => { const d = document.querySelector('#howto'); if (d.open) d.close(); });
-  return { context, page };
 }
 
 async function playDay(browser, n) {
@@ -38,6 +42,46 @@ async function playDay(browser, n) {
     const ok = total >= 8 && found === total && (await status(page)) === 'Colmeia completa!';
     console.log(`${ok ? 'ok   ' : 'FALHA'} ${date.toISOString().slice(0, 10)}  ${count}  ${await status(page)}`);
     return ok;
+  } finally { await context.close(); }
+}
+
+// Completa a de hoje e, pelo campo de data, abre e completa a de ontem e a de amanhã, sem mexer no resultado de hoje.
+async function playOtherDates(browser) {
+  const now = new Date();
+  const { context, page } = await open(browser, now);
+  const hive = (p) => p.$$eval('#hive .hex', (all) => all.map((e) => e.dataset.id).join());
+  const solveNow = async () => {
+    await page.selectOption('#colmeiaBot select', 'Turbo');
+    await click(page, 'all');
+    await idle(page);
+    return (await status(page)) === 'Colmeia completa!';
+  };
+  const saved = () => page.evaluate(() => localStorage.getItem('cp.daily.colmeia'));
+  try {
+    let ok = await solveNow();
+    await page.waitForSelector('#dailyCard');
+    const before = await saved();
+    for (const n of [-1, 1]) {
+      const date = new Date(now.getTime() + n * 86400000);
+      const other = await open(browser, date);
+      const expected = await hive(other.page);
+      const day = await other.page.evaluate(() => window.MC.dayKey());
+      await other.context.close();
+      await page.fill('#colmeiaBot [data-bot="day"]', day);
+      await Promise.all([page.waitForEvent('load'), click(page, 'open')]);
+      await inject(page);
+      const same = (await hive(page)) === expected && (await page.inputValue('#colmeiaBot [data-bot="day"]')) === day;
+      const done = await solveNow();
+      const good = same && done && (await saved()) === before;
+      console.log(`${good ? 'ok   ' : 'FALHA'} abrir ${day} pelo painel`);
+      ok = ok && good;
+    }
+    await page.fill('#colmeiaBot [data-bot="day"]', await page.evaluate(() => window.MC.dayKey()));
+    await Promise.all([page.waitForEvent('load'), click(page, 'open')]);
+    await inject(page);
+    const back = (await page.locator('#dailyCard').count()) === 1 && (await saved()) === before;
+    console.log(`${back ? 'ok   ' : 'FALHA'} voltar para hoje mostra o resultado salvo`);
+    return ok && back;
   } finally { await context.close(); }
 }
 
@@ -68,7 +112,7 @@ async function playControls(browser) {
 
 (async () => {
   const browser = await chromium.launch();
-  const results = [await playControls(browser)];
+  const results = await Promise.all([playControls(browser), playOtherDates(browser)]);
   for (let n = 0; n < DAYS; n += 4) {
     const batch = Array.from({ length: Math.min(4, DAYS - n) }, (_, i) => playDay(browser, n + i));
     results.push(...await Promise.all(batch));

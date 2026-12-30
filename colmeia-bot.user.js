@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bot da Colmeia de Crafting
 // @namespace    projeto-mine
-// @version      1.0.0
+// @version      1.1.0
 // @description  Acha e monta todas as receitas da Colmeia de Crafting (MinePuzzle)
 // @match        https://minepuzzle.net/pt/colmeia-de-crafting/*
 // @match        https://minepuzzle.net/en/crafting-hive/*
@@ -51,8 +51,21 @@
     return cells.length ? grid : null;
   }
 
+  // Trecho "#d=..." que faz o jogo abrir a colmeia de outra data ('AAAA-MM-DD'). É o formato do "Desafiar um amigo"
+  // (core/challenge.js do site): dados + soma de verificação em base64. A partida é avulsa e não mexe na de hoje.
+  function dayHash(day) {
+    const [, month, date] = day.split('-');
+    const data = JSON.stringify({
+      g: 'colmeia', s: 'colmeia-dia-' + day, o: {}, r: 0, sc: { n: 0, of: 0 }, t: 0, n: `Dia ${date}/${month}`,
+    });
+    let sum = 2166136261;
+    for (const ch of 'mp' + data) sum = Math.imul(sum ^ ch.charCodeAt(0), 16777619);
+    const code = btoa(data + '|' + (sum >>> 0).toString(36));
+    return '#d=' + code.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { solve };
+    module.exports = { solve, dayHash };
     return;
   }
 
@@ -134,6 +147,21 @@
     return `${window.MC.name(answer.out)}: clique no resultado pra confirmar.`;
   }
 
+  // Data da colmeia que está na tela (a do link, se abriu por um).
+  function currentDay() {
+    const link = window.MC.challenge.incoming;
+    const m = link && String(link.s).match(/^colmeia-dia-(\d{4}-\d\d-\d\d)$/);
+    return m ? m[1] : window.MC.dayKey();
+  }
+
+  function openDay(day) {
+    if (!day) return say('Escolha uma data.');
+    // hoje abre a partida normal, que salva o progresso
+    const hash = day === window.MC.dayKey() ? '' : dayHash(day);
+    history.replaceState(null, '', location.pathname + hash);
+    location.reload(); // o jogo só lê o link ao carregar
+  }
+
   // ---------------------------------------------------------------- painel
 
   const SPEEDS = { Devagar: 350, Normal: 90, Turbo: 0 };
@@ -142,7 +170,7 @@
 
   async function run(action, delay) {
     if (running) return;
-    if (isOver()) return say('A colmeia de hoje já terminou. Volte amanhã!');
+    if (isOver()) return say('Esta colmeia já terminou. Abra outra data abaixo.');
     running = true;
     buttons.forEach((b) => { b.disabled = true; });
     stopButton.disabled = false;
@@ -166,7 +194,17 @@
         #colmeiaBot { position: fixed; right: 12px; bottom: 48px; z-index: 9999; width: 270px; box-sizing: border-box; padding: 10px;
           background: #c6c6c6; color: #222; border: 3px solid #000; font-size: 15px; line-height: 1.3; }
         #colmeiaBot .row { display: flex; gap: 6px; margin-top: 8px; }
-        #colmeiaBot button, #colmeiaBot select { flex: 1 1 auto; min-height: 34px; padding: 0 6px; font: inherit; cursor: pointer; }
+        #colmeiaBot button, #colmeiaBot select, #colmeiaBot input { flex: 1 1 auto; min-height: 34px; padding: 0 6px; font: inherit; cursor: pointer; }
+        #colmeiaBot .setup { flex-wrap: wrap; }
+        #colmeiaBot .setup select { flex-basis: 100%; }
+        #colmeiaBot .setup input { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 0 4px; }
+        #colmeiaBot .setup button { flex: 0 0 auto; }
+        /* celular: tudo numa linha, pra não cobrir a colmeia */
+        @media (max-width: 600px) {
+          #colmeiaBot { width: auto; left: 12px; }
+          #colmeiaBot .setup { flex-wrap: nowrap; }
+          #colmeiaBot .setup select { flex: 0 1 auto; }
+        }
         #colmeiaBot button:disabled { opacity: .5; cursor: default; }
       </style>
       <div data-bot="status" role="status">Bot pronto.</div>
@@ -175,7 +213,10 @@
         <button type="button" data-bot="hint">Dica</button>
         <button type="button" data-bot="stop" disabled>Parar</button>
       </div>
-      <div class="row"><select data-bot="speed" aria-label="Velocidade"></select></div>`;
+      <div class="row setup"><select data-bot="speed" aria-label="Velocidade"></select>
+        <input type="date" data-bot="day" aria-label="Data da colmeia">
+        <button type="button" data-bot="open">Abrir</button>
+      </div>`;
     const part = (name) => panel.querySelector(`[data-bot="${name}"]`);
     const speed = part('speed');
     for (const name of Object.keys(SPEEDS)) speed.add(new Option(name, name, name === 'Normal', name === 'Normal'));
@@ -184,6 +225,8 @@
     buttons = [part('all'), part('hint')];
     part('all').addEventListener('click', () => run(playAll, SPEEDS[speed.value]));
     part('hint').addEventListener('click', () => run(hint, SPEEDS[speed.value]));
+    part('day').value = currentDay();
+    part('open').addEventListener('click', () => openDay(part('day').value));
     stopButton.addEventListener('click', () => { running = false; });
     document.body.append(panel);
   }

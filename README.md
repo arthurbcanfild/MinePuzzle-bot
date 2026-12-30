@@ -17,17 +17,20 @@ Sem extensão: abra o jogo, aperte F12, cole o arquivo no Console e dê Enter (v
 - **Dica**: monta uma receita que falta, sem confirmar.
 - **Parar**: interrompe. "Resolver" continua de onde parou.
 - **Velocidade**: Devagar, Normal ou Turbo.
+- **Data + Abrir**: abre a colmeia de qualquer dia.
 
-O jogo só deixa jogar a colmeia do dia uma vez: depois que o bot completa, a próxima é só amanhã.
+O site só deixa jogar a colmeia do dia uma vez. As outras datas abrem pelo recurso "Desafiar um amigo" do jogo: são
+partidas avulsas, que não mudam o resultado de hoje nem a sequência de dias. O aviso de desafio que aparece
+("Dia 31/12") é só o nome que o bot dá ao link. Se você usa o Console, cole o bot de novo depois de abrir outra data.
 
 ## Como funciona
 
-O bot não calcula a resposta pela semente do dia. Ele usa os itens que estão na tela e a lista de receitas que o
+O bot não calcula a resposta pela semente do dia (a data só serve pra abrir a colmeia). Ele usa os itens que estão na tela e a lista de receitas que o
 próprio jogo carrega, e testa quais receitas dá pra fazer só com esses itens.
 
 ## Testes
 
 ```
 npm test                 # solver, sem internet
-npm run test:site        # joga 8 dias no site de verdade (precisa do Playwright)
+npm run test:site        # joga 8 dias e troca de data no site de verdade (precisa do Playwright)
 ```

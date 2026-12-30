@@ -1,7 +1,7 @@
 // Testes do solver com receitas mínimas escritas à mão (não precisam de internet).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { solve } = require('../colmeia-bot.user.js');
+const { solve, dayHash } = require('../colmeia-bot.user.js');
 
 const TAGS = { planks: ['birch_planks', 'oak_planks'] };
 const expand = (o) => (o[0] === '#' ? TAGS[o.slice(1)] || [] : [o]);
@@ -36,4 +36,10 @@ test('duas receitas do mesmo item contam uma vez, usando a que dá pra fazer', (
 
 test('fornalha não entra', () => {
   assert.deepEqual(outs(['sand'], [{ type: 'smelting', out: 'glass', ingredients: [['sand']] }]), []);
+});
+
+test('link de outra data sai no formato que o jogo aceita', () => {
+  // link conferido no site: abre a colmeia de 31/12/2026
+  assert.equal(dayHash('2026-12-31'), '#d=eyJnIjoiY29sbWVpYSIsInMiOiJjb2xtZWlhLWRpYS0yMDI2LTEyLTMxIiwibyI6e30sInIiOjAsInNjIjp7'
+    + 'Im4iOjAsIm9mIjowfSwidCI6MCwibiI6IkRpYSAzMS8xMiJ9fGl2OHZvZA');
 });
