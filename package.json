@@ -2,7 +2,8 @@
   "name": "projeto-mine",
   "private": true,
   "scripts": {
-    "test": "node --test test/solver.test.js",
-    "test:site": "node test/site.js"
+    "test": "node --test test/*.test.js",
+    "test:site": "node test/site.js",
+    "test:site:cave": "node test/cave-fundo-site.js"
   }
 }
